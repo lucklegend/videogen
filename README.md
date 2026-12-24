@@ -11,7 +11,7 @@ python -m vidgen "why the ocean is salty"
 | Step | What happens | Providers (tried in order) |
 |---|---|---|
 | 1. Script | LLM writes a hook, 4 to 8 scenes and a call to action. Each scene gets narration, a stock-footage search query and a short on-screen headline. The output is strict JSON. | Claude, OpenAI, Gemini, local Ollama, Pollinations (free, no key), then an offline template |
-| 2. Voiceover | Each scene's narration becomes speech, along with **per-word timestamps** for the captions | edge-tts (free neural voices, no key), macOS `say`, pico2wave, espeak-ng |
+| 2. Voiceover | Each scene's narration becomes speech, along with **per-word timestamps** for the captions | edge-tts (free neural voices, no key; retried with backoff, see `VIDGEN_TTS_ATTEMPTS` and `VIDGEN_TTS_RETRY_DELAY` in `.env.example`), macOS `say`, pico2wave, espeak-ng |
 | 3. Visuals | Searches stock footage per scene. It never reuses a clip, tries shorter queries if nothing matches, and skips any source that's down. | Pexels video, Pixabay video, Pexels photo, Pixabay photo, Openverse (CC, no key), Wikimedia Commons (CC, no key), then generated art |
 | 4. Motion | Video clips are cropped to fit the frame and color-graded. Stills get a Ken Burns zoom/pan that alternates direction between scenes. Scenes are joined with crossfades and slide transitions. | ffmpeg (`zoompan`, `xfade`) |
 | 5. Captions | Short-form style: 1 to 3 words on screen, with the spoken word highlighted and a little pop on each new group. A headline badge appears at the top of each scene. Also writes an `.srt` file. | ASS subtitles burned in with libass, using the bundled Inter font |
@@ -104,6 +104,15 @@ output/20261028-234541-why-the-ocean-is-salty/
   work/                         intermediate files (scene clips, voice wavs, .ass, filtergraph)
 ```
 
+## Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Run it from the repo root. The tests need no network, API keys or ffmpeg.
+
 ## About the sample video
 
 `sample/why-is-the-ocean-salty.mp4` was rendered in a sandbox that had **no internet access to the stock or TTS APIs and no API keys**. So it shows the full fallback path:
@@ -125,9 +134,11 @@ vidgen/
   tts.py        TTS engines and word-timing estimation
   media.py      stock search/download, dedupe, dead-source skipping, generated art
   captions.py   ASS word-highlight captions, headlines, SRT
+  retry.py      retry with exponential backoff (used for edge-tts)
   music.py      procedural lo-fi composer, or a user track
   assemble.py   timeline maths, per-scene render, xfade chain, audio mix
   fonts/        Inter (SIL OFL)
+tests/          pytest suite
 ```
 
 ## Known limits
