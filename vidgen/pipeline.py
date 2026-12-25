@@ -5,7 +5,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -46,6 +46,11 @@ def thumbnail(src_img: Path, title: str, w: int, h: int, out: Path) -> None:
         d.text(((w - tw) / 2, y), line, font=font, fill=(255, 229, 0), stroke_width=6, stroke_fill=(0, 0, 0))
         y += int(font.size * 1.1)
     img.convert("RGB").save(out, quality=90)
+
+
+def write_credits(path: Path, credits: List[str], music_src: str) -> None:
+    lines = [f"Scene {i}: {credit}" for i, credit in enumerate(credits, 1)] + [f"Music: {music_src}"]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical",
@@ -114,8 +119,7 @@ def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical"
         thumb_src = work / "thumb_frame.jpg"
         run(["ffmpeg", "-y", "-v", "error", "-ss", "1", "-i", clips[0], "-frames:v", "1", thumb_src])
     thumbnail(thumb_src, s["title"], w, h, run_dir / "thumbnail.jpg")
-    (run_dir / "credits.txt").write_text(
-        "\n".join(f"Scene {i + 1}: {a.credit}" for i, a in enumerate(assets)) + f"\nMusic: {music_src}\n")
+    write_credits(run_dir / "credits.txt", [a.credit for a in assets], music_src)
     report.update(duration_s=round(total, 1), render_time_s=round(time.time() - t0, 1),
                   output=final.name)
     write_json(run_dir / "report.json", report)
