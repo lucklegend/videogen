@@ -100,3 +100,13 @@ def test_template_search_falls_back_to_topic_when_no_long_words():
 def test_template_passes_validate():
     result = validate(_template("black holes", 5))
     assert len(result["scenes"]) == 5
+
+
+def test_validate_drops_scenes_with_nothing_to_speak():
+    out = validate({"scenes": [{"narration": "..."}, {"narration": "Море"}, {"narration": "?! -"}, {"narration": "42"}]})
+    assert [s["narration"] for s in out["scenes"]] == ["Море", "42"]
+
+
+def test_validate_rejects_script_with_only_punctuation():
+    with pytest.raises(ValueError, match="no scenes"):
+        validate({"scenes": [{"narration": "..."}]})

@@ -132,7 +132,8 @@ def _template(topic: str, n: int) -> dict:
 
 
 def validate(script: dict) -> dict:
-    scenes = [s for s in script.get("scenes", []) if str(s.get("narration", "")).strip()]
+    # a narration with no letter or digit ("...") has nothing to speak, so no TTS engine can voice it
+    scenes = [s for s in script.get("scenes", []) if any(c.isalnum() for c in str(s.get("narration", "")))]
     if not scenes:
         raise ValueError("script has no scenes")
     for s in scenes:

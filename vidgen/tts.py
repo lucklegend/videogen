@@ -12,9 +12,10 @@ import asyncio
 import re
 import sys
 import time
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import AsyncIterable, Awaitable, Callable, List, Optional, Tuple
+from typing import AsyncIterable, Awaitable, Callable, List, Optional, Set, Tuple
 
 from .retry import call_with_retry
 from .util import env, ffprobe_duration, has, log, run
@@ -22,6 +23,8 @@ from .util import env, ffprobe_duration, has, log, run
 # The Multilingual variant of this voice drops requests (NoAudioReceived) far more often: measured
 # 2026-12-24, 5/12 calls succeeded against 24/24 for en-US-AndrewNeural and en-US-AriaNeural.
 EDGE_VOICE = "en-US-AndrewNeural"
+# ...but EDGE_VOICE returns no audio at all for non-Latin scripts (Russian, Japanese, Arabic).
+EDGE_VOICE_NON_LATIN = "en-US-AndrewMultilingualNeural"
 EDGE_ATTEMPTS = 5
 EDGE_RETRY_DELAY = 1.0
 
@@ -39,6 +42,14 @@ class Speech:
     duration: float
     words: list[Word]
     engine: str
+
+
+@dataclass
+class EdgeSession:
+    """What earlier scenes of one run learned about edge-tts, so later scenes don't repeat a hopeless wait."""
+    unreachable: bool = False
+    working_voices: Set[str] = field(default_factory=set)
+    silent_voices: Set[str] = field(default_factory=set)
 
 
 def _weight(word: str) -> float:
@@ -98,10 +109,24 @@ def is_transient_edge_error(e: BaseException) -> bool:
     from edge_tts.exceptions import NoAudioReceived, WebSocketError
     if isinstance(e, (NoAudioReceived, WebSocketError)):
         return True
-    # ClientResponseError is a ClientError, so it must be checked first
+    # these are all ClientErrors, so they must be checked before the general case
+    if isinstance(e, (aiohttp.ClientConnectorCertificateError, aiohttp.InvalidURL)):
+        return False
     if isinstance(e, aiohttp.ClientResponseError):
         return e.status >= 500 or e.status == 429
     return isinstance(e, (aiohttp.ClientError, asyncio.TimeoutError, TimeoutError, ConnectionError))
+
+
+def is_connection_error(e: BaseException) -> bool:
+    """True when the service could not be reached or the connection broke, rather than it answering badly."""
+    import aiohttp
+    return isinstance(e, (aiohttp.ClientConnectionError, asyncio.TimeoutError, TimeoutError, ConnectionError))
+
+
+def default_edge_voice(text: str) -> str:
+    """The default voice that can speak `text`: any letter outside the Latin script needs the multilingual one."""
+    latin = all("LATIN" in unicodedata.name(c, "") for c in text if c.isalpha())
+    return EDGE_VOICE if latin else EDGE_VOICE_NON_LATIN
 
 
 def edge_retry_settings(get: Callable[[str], Optional[str]]) -> Tuple[int, float]:
@@ -139,16 +164,42 @@ def edge_words(text: str, voice: str, mp3: Path, *, attempts: int, base_delay: f
                            is_transient=is_transient_edge_error, sleep=sleep, on_retry=on_retry)
 
 
-def synthesize(text: str, out_wav: Path, engine: Optional[str] = None) -> Speech:
+def edge_words_in_session(text: str, voice: str, mp3: Path, session: EdgeSession) -> List[Word]:
+    """edge_words with the configured retries, recording in `session` what the outcome says about later scenes."""
+    from edge_tts.exceptions import NoAudioReceived
+    attempts, base_delay = edge_retry_settings(env)
+    if voice in session.silent_voices:
+        attempts = 1
+    try:
+        words = edge_words(text, voice, mp3, attempts=attempts, base_delay=base_delay, sleep=time.sleep, edge=_edge)
+    except NoAudioReceived:
+        # a mistyped voice looks exactly like dropped audio, unless the voice has already worked in this run
+        if voice not in session.working_voices and voice not in session.silent_voices:
+            session.silent_voices.add(voice)
+            log.warning("tts: no audio from voice %r; if it keeps failing, check VIDGEN_VOICE. "
+                        "Later scenes try it once each until it works", voice)
+        raise
+    except Exception as e:
+        if is_connection_error(e):
+            session.unreachable = True
+            log.warning("tts: edge-tts is unreachable, skipping it for the rest of this run")
+        raise
+    session.working_voices.add(voice)
+    session.silent_voices.discard(voice)
+    return words
+
+
+def synthesize(text: str, out_wav: Path, engine: Optional[str] = None, *, session: EdgeSession) -> Speech:
+    """Speak `text` with the first engine that works. Share one `session` between the scenes of a run."""
     order = [engine] if engine else ["edge", "say", "pico", "espeak"]
     for eng in order:
         try:
             if eng == "edge":
+                if session.unreachable:
+                    continue
                 mp3 = out_wav.with_suffix(".mp3")
-                voice = env("VIDGEN_VOICE") or EDGE_VOICE
-                attempts, base_delay = edge_retry_settings(env)
-                words = edge_words(text, voice, mp3, attempts=attempts, base_delay=base_delay,
-                                   sleep=time.sleep, edge=_edge)
+                voice = env("VIDGEN_VOICE") or default_edge_voice(text)
+                words = edge_words_in_session(text, voice, mp3, session)
                 _to_wav(mp3, out_wav)
                 dur = ffprobe_duration(out_wav)
                 # edge drops punctuation from word text; re-attach it from the source for captions

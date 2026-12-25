@@ -31,6 +31,8 @@ def test_transient_errors(error):
 
 
 @pytest.mark.parametrize("error", [
+    aiohttp.ClientConnectorCertificateError(None, Exception("untrusted")),
+    aiohttp.InvalidURL("x"),
     http_error(403),
     http_error(404),
     UnexpectedResponse("x"),

@@ -3,15 +3,18 @@
 Generic on purpose: it knows nothing about edge-tts or logging. The caller says which errors are worth
 retrying and passes the clock (`sleep`) in, so tests can drive it without waiting.
 """
-from typing import Callable, List, Optional, TypeVar
+from typing import Callable, Iterator, Optional, TypeVar
 
 T = TypeVar("T")
 
 
-def backoff_delays(attempts: int, base_delay: float, max_delay: float = 10.0) -> List[float]:
+def backoff_delays(attempts: int, base_delay: float, max_delay: float = 10.0) -> Iterator[float]:
     """Waits between attempts: attempts-1 values, base_delay * 2**i, each capped at max(max_delay, base_delay)."""
     cap = max(max_delay, base_delay)
-    return [min(base_delay * 2 ** i, cap) for i in range(max(0, attempts - 1))]
+    delay = base_delay
+    for _ in range(attempts - 1):
+        yield delay
+        delay = min(delay * 2, cap)  # capped at every step, so no number of attempts can overflow
 
 
 def call_with_retry(fn: Callable[[], T], *, attempts: int, base_delay: float,
@@ -34,7 +37,7 @@ def call_with_retry(fn: Callable[[], T], *, attempts: int, base_delay: float,
         except Exception as e:
             if attempt == attempts or not is_transient(e):
                 raise
-            delay = delays[attempt - 1]
+            delay = next(delays)
             if on_retry:
                 on_retry(attempt, e, delay)
             sleep(delay)

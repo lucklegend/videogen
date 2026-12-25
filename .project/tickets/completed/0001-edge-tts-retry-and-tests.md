@@ -43,4 +43,14 @@ Decisions the diff does not explain:
 - requirements-dev.txt holds only pytest, not `-r requirements.txt`: the project pins aiohttp<3.9 on Python 3.9,
   which would downgrade the installed 3.11.18.
 - Known, left alone: captions._ts formats 59.996 s as "0:00:60.00"; the tests avoid pinning that behaviour.
-- Not reviewed: no code review or security review was run.
+- No security review was run.
+
+## Code review fixes (2026-12-25)
+- Non-Latin narration defaults to en-US-AndrewMultilingualNeural: AndrewNeural returns no audio for it.
+- One EdgeSession is shared by a run's scenes. Once retries are exhausted by connection errors, edge-tts is skipped
+  for the rest of the run. A voice that has never worked gets one try per scene after its first exhausted cycle.
+- Certificate and invalid-URL errors are no longer retried.
+- Backoff is computed lazily and capped at each step, so a huge VIDGEN_TTS_ATTEMPTS cannot overflow.
+- validate() drops scenes whose narration has no letter or digit.
+- --script files are read, and the output JSON written, as UTF-8 instead of the Windows code page, which broke
+  non-Latin narration.

@@ -37,7 +37,15 @@ def scripted(outcomes):
     (3, 0.0, [0, 0]),
 ])
 def test_backoff_delays(attempts, base, expected):
-    assert backoff_delays(attempts, base) == expected
+    assert list(backoff_delays(attempts, base)) == expected
+
+
+def test_huge_attempt_count_still_calls_and_caps_the_delay():
+    fn, calls = scripted([Transient("x")] * 1100 + ["ok"])
+    sleeps = []
+    assert call_with_retry(fn, attempts=10 ** 12, base_delay=1.0, is_transient=is_transient, sleep=sleeps.append) == "ok"
+    assert len(calls) == 1101
+    assert sleeps[-1] == 10.0
 
 
 def test_first_try_success_never_sleeps():
