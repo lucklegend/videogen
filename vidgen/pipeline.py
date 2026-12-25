@@ -61,7 +61,7 @@ def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical"
 
     # 1. script
     if script_file:
-        s = script.validate(json.loads(Path(script_file).read_text()))
+        s = script.validate(json.loads(Path(script_file).read_bytes()))
         report["providers"]["script"] = f"file: {Path(script_file).name}"
     else:
         s, provider = script.write_script(topic, seconds, only=llm)
@@ -69,7 +69,8 @@ def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical"
     write_json(run_dir / "script.json", s)
 
     # 2. voice (sequential: edge-tts rate limits parallel sockets)
-    speeches = [tts.synthesize(sc["narration"], work / f"voice_{i:02d}.wav", tts_engine)
+    session = tts.EdgeSession()
+    speeches = [tts.synthesize(sc["narration"], work / f"voice_{i:02d}.wav", tts_engine, session=session)
                 for i, sc in enumerate(s["scenes"])]
     report["providers"]["voice"] = sorted({sp.engine for sp in speeches})
     timeline = assemble.plan_timeline([sp.duration for sp in speeches],
