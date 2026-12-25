@@ -13,10 +13,11 @@ FONT = "Inter Display Black"
 
 
 def _ts(t: float) -> str:
-    t = max(0.0, t)
-    h, rem = divmod(t, 3600)
-    m, s = divmod(rem, 60)
-    return f"{int(h)}:{int(m):02d}:{s:05.2f}"
+    cs = int(round(max(0.0, t) * 100))  # round before splitting, so 59.996 s carries into the minutes
+    h, rem = divmod(cs, 360_000)
+    m, rem = divmod(rem, 6_000)
+    s, cs = divmod(rem, 100)
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
 def _srt_ts(t: float) -> str:
