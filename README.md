@@ -111,7 +111,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Run it from the repo root. The tests need no network, API keys or ffmpeg.
+Run it from the repo root. The tests need no network, API keys or ffmpeg. GitHub Actions runs them on Linux and Windows for every pull request.
 
 ## About the sample video
 
