@@ -155,7 +155,7 @@ class MediaFinder:
 
     def _openverse(self, q, idx, _):
         r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=30, params={
-            "q": q, "page_size": 20, "license_type": "commercial", "mature": "false",
+            "q": q, "page_size": 20, "license_type": "commercial,modification", "mature": "false",
             "aspect_ratio": "tall" if self.portrait else "wide"})
         r.raise_for_status()
         for p in r.json().get("results", []):
