@@ -19,7 +19,7 @@ python -m vidgen "why the ocean is salty"
 | 7. Mix and render | The voice is loudness-normalised and the music is **side-chain ducked** under it. Output is H.264/AAC at -15 LUFS with faststart. | ffmpeg |
 | 8. Extras | `thumbnail.jpg` with the title, `credits.txt` (attribution for every asset), `script.json`, and `report.json` (which provider handled each step and how long the render took) | Pillow |
 
-Every step has a free or offline fallback, so **it always finishes with an mp4, even with no API keys and no internet.** Keys only make the result better.
+Every step has a free option, so **no API key is required.** Keys only make the result better. To run with no internet, you also need an offline voice on your PATH: pico2wave, espeak-ng or macOS `say` (built in). The other steps have built-in fallbacks, but if no voice engine works, the run stops with an error.
 
 ## Setup
 
@@ -126,7 +126,7 @@ python -m vidgen "why the ocean is salty" --script examples/ocean-salty.json
 - the visuals are Pixabay videos and photos, plus one Wikimedia Commons photo; `sample/credits.txt` lists each source
 - the music is composed by vidgen
 
-Stock search results change, so a new run may pick different clips. With no keys and no internet, the same command still produces a video, using an offline voice and generated art.
+Stock search results change, so a new run may pick different clips. With no keys and no internet, the same command still produces a video with generated art, as long as an offline voice is installed.
 
 ## Code map
 
