@@ -4,20 +4,20 @@
   "providers": {
     "script": "file: ocean-salty.json",
     "voice": [
-      "pico"
+      "edge-tts"
     ],
     "visuals": [
-      "generated",
-      "generated",
-      "generated",
-      "generated",
-      "generated",
-      "generated",
-      "generated"
+      "pixabay-photo",
+      "pixabay-video",
+      "wikimedia",
+      "pixabay-video",
+      "pixabay-photo",
+      "pixabay-video",
+      "pixabay-video"
     ],
     "music": "composed by vidgen (numpy synth)"
   },
-  "duration_s": 51.4,
-  "render_time_s": 81.9,
+  "duration_s": 46.5,
+  "render_time_s": 205.2,
   "output": "why-is-the-ocean-salty.mp4"
 }

@@ -115,14 +115,18 @@ Run it from the repo root. The tests need no network, API keys or ffmpeg. GitHub
 
 ## About the sample video
 
-`sample/why-is-the-ocean-salty.mp4` was rendered in a sandbox that had **no internet access to the stock or TTS APIs and no API keys**. So it shows the full fallback path:
+`sample/why-is-the-ocean-salty.mp4` was rendered with a free Pixabay key:
 
-- the script came from `examples/ocean-salty.json` (the `--script` option), because no LLM key was available
-- the voice is offline pico2wave, not the edge-tts neural voice
-- the visuals are generated art, because Pexels, Pixabay, Openverse and Wikimedia were all unreachable
-- the music, captions, headlines, transitions, ducking and thumbnail are exactly what you get in every run
+```bash
+python -m vidgen "why the ocean is salty" --script examples/ocean-salty.json
+```
 
-With a Pexels key and a normal internet connection, the same command gives real stock footage and a natural neural voice.
+- the script came from `examples/ocean-salty.json` (the `--script` option), so no LLM was called
+- the voice is the edge-tts neural voice
+- the visuals are Pixabay videos and photos, plus one Wikimedia Commons photo; `sample/credits.txt` lists each source
+- the music is composed by vidgen
+
+Stock search results change, so a new run may pick different clips. With no keys and no internet, the same command still produces a video, using an offline voice and generated art.
 
 ## Code map
 
