@@ -8,7 +8,24 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
+SECRET_PARAM = re.compile(r"([?&](?:key|api_?key|access_?key|token|access_token)=)[^&\s'\")]+", re.I)
+
+
+def redact(text: str) -> str:
+    """Hide credentials in URL query strings. requests puts the whole URL in its error messages."""
+    return SECRET_PARAM.sub(r"\1***", text)
+
+
+class RedactSecrets(logging.Filter):
+    """Redacts the finished message, so a key is hidden whichever module logs it and however it got there."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg, record.args = redact(record.getMessage()), ()
+        return True
+
+
 log = logging.getLogger("vidgen")
+log.addFilter(RedactSecrets())
 
 UA = {"User-Agent": "vidgen/0.1 (prototype video generator)"}
 
