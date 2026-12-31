@@ -10,7 +10,10 @@ from typing import List, Optional
 from PIL import Image, ImageDraw, ImageFont
 
 from . import assemble, captions, music, script, tts
-from .media import MediaFinder
+from .hooks import pick_hooks
+from .media import GENERATED_CREDIT, MediaFinder
+from .posting import pick_post, write_upload_text
+from .thumbnails import write_thumbnails
 from .util import log, run, write_json
 
 FORMATS = {"vertical": (1080, 1920), "landscape": (1920, 1080), "square": (1080, 1080)}
@@ -51,6 +54,48 @@ def thumbnail(src_img: Path, title: str, w: int, h: int, out: Path) -> None:
 def write_credits(path: Path, credits: List[str], music_src: str) -> None:
     lines = [f"Scene {i}: {credit}" for i, credit in enumerate(credits, 1)] + [f"Music: {music_src}"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _record_provider(run_dir: Path, step: str, provider: str) -> None:
+    path = run_dir / "report.json"
+    if path.is_file():
+        report = json.loads(path.read_bytes())
+        report.setdefault("providers", {})[step] = provider
+        write_json(path, report)
+
+
+def redo_upload_text(run_dir: Path, llm: Optional[str] = None) -> Path:
+    """Write a new upload.txt for a finished run. Its hooks and thumbnails stay as they are."""
+    s = script.validate(json.loads((run_dir / "script.json").read_bytes()))
+    credits_file = run_dir / "credits.txt"
+    lines = credits_file.read_text(encoding="utf-8").splitlines() if credits_file.is_file() else []
+    credits = [re.sub(r"^Scene \d+: ", "", ln) for ln in lines if ln.startswith("Scene ")]
+    credits = [c for c in credits if c != GENERATED_CREDIT]  # nobody to credit, as in generate()
+    hooks, _ = pick_hooks(s, use_llm=False)
+    s.pop("post", None)
+    s["post"], provider = pick_post(s, only=llm)
+    write_upload_text(run_dir / "upload.txt", s["post"], hooks, credits)
+    write_json(run_dir / "script.json", s)
+    _record_provider(run_dir, "post", provider)
+    return run_dir / "upload.txt"
+
+
+def redo_thumbnails(run_dir: Path, llm: Optional[str] = None) -> Path:
+    """Write new hooks and thumbnails for a finished run, from its script and downloaded footage."""
+    s = script.validate(json.loads((run_dir / "script.json").read_bytes()))
+    media = run_dir / "work" / "media"
+    sources = []
+    for i in range(len(s["scenes"])):
+        found = sorted(media.glob(f"s{i:02d}_*"))
+        if not found:
+            raise FileNotFoundError(f"no footage for scene {i + 1} in {media}")
+        sources.append(found[0])
+    s.pop("hooks", None)
+    s["hooks"], provider = pick_hooks(s, only=llm)
+    write_thumbnails(s["hooks"], sources, run_dir / "thumbnails", run_dir / "work")
+    write_json(run_dir / "script.json", s)
+    _record_provider(run_dir, "hooks", provider)
+    return run_dir / "thumbnails"
 
 
 def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical",
@@ -119,6 +164,12 @@ def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical"
         thumb_src = work / "thumb_frame.jpg"
         run(["ffmpeg", "-y", "-v", "error", "-ss", "1", "-i", clips[0], "-frames:v", "1", thumb_src])
     thumbnail(thumb_src, s["title"], w, h, run_dir / "thumbnail.jpg")
+    # a script file means "don't call an LLM", so its own hooks and upload text are used, or its headlines
+    s["hooks"], report["providers"]["hooks"] = pick_hooks(s, use_llm=not script_file, only=llm)
+    s["post"], report["providers"]["post"] = pick_post(s, use_llm=not script_file, only=llm)
+    write_json(run_dir / "script.json", s)
+    write_upload_text(run_dir / "upload.txt", s["post"], s["hooks"], [a.credit for a in assets if a.source != "generated"])
+    write_thumbnails(s["hooks"], [a.path for a in assets], run_dir / "thumbnails", work)
     write_credits(run_dir / "credits.txt", [a.credit for a in assets], music_src)
     report.update(duration_s=round(total, 1), render_time_s=round(time.time() - t0, 1),
                   output=final.name)

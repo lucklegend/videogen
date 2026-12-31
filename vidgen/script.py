@@ -12,11 +12,13 @@ pipeline never stops here. Every provider must return the same JSON shape:
 """
 import json
 import re
-from typing import Optional
+from typing import Callable, Optional, TypeVar
 
 import requests
 
 from .util import env, log
+
+T = TypeVar("T")
 
 WORDS_PER_SECOND = 2.6
 
@@ -140,22 +142,35 @@ def validate(script: dict) -> dict:
         s["narration"] = " ".join(str(s["narration"]).split())
         s.setdefault("search", script.get("title", ""))
         s.setdefault("headline", "")
-    return {"title": script.get("title", "Untitled"), "scenes": scenes}
+    out = {"title": script.get("title", "Untitled"), "scenes": scenes}
+    for extra in ("hooks", "post"):  # checked where they are used, in hooks.py and posting.py
+        if script.get(extra):
+            out[extra] = script[extra]
+    return out
+
+
+def ask_llm(prompt: str, parse: Callable[[dict], T], only: Optional[str] = None,
+            what: str = "script") -> Optional[tuple[T, str]]:
+    """The first provider whose JSON answer `parse` accepts, with its name. None if every one fails."""
+    for name, fn in PROVIDERS:
+        if only and name != only:
+            continue
+        try:
+            result = parse(_extract_json(fn(prompt)))
+            log.info("%s: written by %s", what, name)
+            return result, name
+        except LookupError as e:
+            log.debug("%s: skip %s (%s)", what, name, e)
+        except Exception as e:  # network, bad JSON, rate limit... try the next one
+            log.warning("%s: %s failed: %s", what, name, str(e)[:200])
+    return None
 
 
 def write_script(topic: str, seconds: int, only: Optional[str] = None) -> tuple[dict, str]:
     n_scenes = max(3, min(10, round(seconds / 9)))
     prompt = PROMPT.format(topic=topic, seconds=seconds, words=int(seconds * WORDS_PER_SECOND), scenes=n_scenes)
-    for name, fn in PROVIDERS:
-        if only and name != only:
-            continue
-        try:
-            script = validate(_extract_json(fn(prompt)))
-            log.info("script: written by %s (%d scenes)", name, len(script["scenes"]))
-            return script, name
-        except LookupError as e:
-            log.debug("script: skip %s (%s)", name, e)
-        except Exception as e:  # network, bad JSON, rate limit... try the next one
-            log.warning("script: %s failed: %s", name, str(e)[:200])
+    answer = ask_llm(prompt, validate, only=only)
+    if answer:
+        return answer
     log.warning("script: all LLM providers unavailable, using offline template")
     return validate(_template(topic, n_scenes)), "template"
