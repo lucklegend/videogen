@@ -10,7 +10,9 @@ from typing import List, Optional
 from PIL import Image, ImageDraw, ImageFont
 
 from . import assemble, captions, music, script, tts
+from .hooks import pick_hooks
 from .media import MediaFinder
+from .thumbnails import write_thumbnails
 from .util import log, run, write_json
 
 FORMATS = {"vertical": (1080, 1920), "landscape": (1920, 1080), "square": (1080, 1080)}
@@ -51,6 +53,28 @@ def thumbnail(src_img: Path, title: str, w: int, h: int, out: Path) -> None:
 def write_credits(path: Path, credits: List[str], music_src: str) -> None:
     lines = [f"Scene {i}: {credit}" for i, credit in enumerate(credits, 1)] + [f"Music: {music_src}"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def redo_thumbnails(run_dir: Path, llm: Optional[str] = None) -> Path:
+    """Write new hooks and thumbnails for a finished run, from its script and downloaded footage."""
+    s = script.validate(json.loads((run_dir / "script.json").read_bytes()))
+    media = run_dir / "work" / "media"
+    sources = []
+    for i in range(len(s["scenes"])):
+        found = sorted(media.glob(f"s{i:02d}_*"))
+        if not found:
+            raise FileNotFoundError(f"no footage for scene {i + 1} in {media}")
+        sources.append(found[0])
+    s.pop("hooks", None)
+    s["hooks"], provider = pick_hooks(s, only=llm)
+    write_thumbnails(s["hooks"], sources, run_dir / "thumbnails", run_dir / "work")
+    write_json(run_dir / "script.json", s)
+    report_path = run_dir / "report.json"
+    if report_path.is_file():
+        report = json.loads(report_path.read_bytes())
+        report.setdefault("providers", {})["hooks"] = provider
+        write_json(report_path, report)
+    return run_dir / "thumbnails"
 
 
 def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical",
@@ -119,6 +143,10 @@ def generate(topic: str, out_dir: Path, seconds: int = 60, fmt: str = "vertical"
         thumb_src = work / "thumb_frame.jpg"
         run(["ffmpeg", "-y", "-v", "error", "-ss", "1", "-i", clips[0], "-frames:v", "1", thumb_src])
     thumbnail(thumb_src, s["title"], w, h, run_dir / "thumbnail.jpg")
+    # a script file means "don't call an LLM", so its hooks or headlines are used
+    s["hooks"], report["providers"]["hooks"] = pick_hooks(s, use_llm=not script_file, only=llm)
+    write_json(run_dir / "script.json", s)
+    write_thumbnails(s["hooks"], [a.path for a in assets], run_dir / "thumbnails", work)
     write_credits(run_dir / "credits.txt", [a.credit for a in assets], music_src)
     report.update(duration_s=round(total, 1), render_time_s=round(time.time() - t0, 1),
                   output=final.name)

@@ -17,7 +17,8 @@ python -m vidgen "why the ocean is salty"
 | 5. Captions | Short-form style: 1 to 3 words on screen, with the spoken word highlighted and a little pop on each new group. A headline badge appears at the top of each scene. Also writes an `.srt` file. | ASS subtitles burned in with libass, using the bundled Inter font |
 | 6. Music | Uses your track or folder if you give one. Otherwise it **composes a royalty-free lo-fi bed** (chords, bass, arpeggio, soft drums) with numpy, so there's no licensing risk. | numpy synth |
 | 7. Mix and render | The voice is loudness-normalised and the music is **side-chain ducked** under it. Output is H.264/AAC at -15 LUFS with faststart. | ffmpeg |
-| 8. Extras | `thumbnail.jpg` with the title, `credits.txt` (attribution for every asset), `script.json`, and `report.json` (which provider handled each step and how long the render took) | Pillow |
+| 8. Thumbnails | Writes 3 hooks (short click-worthy lines with a matching post title) and draws each one over the sharpest frame of a fitting scene, sized for YouTube (1280x720), YouTube Shorts and Facebook Reels (1080x1920) | Same LLMs as the script, then the scene headlines; Pillow |
+| 9. Extras | `thumbnail.jpg` with the title, `credits.txt` (attribution for every asset), `script.json`, and `report.json` (which provider handled each step and how long the render took) | Pillow |
 
 Every step has a free option, so **no API key is required.** Keys only make the result better. To run with no internet, you also need an offline voice on your PATH: pico2wave, espeak-ng or macOS `say` (built in). The other steps have built-in fallbacks, but if no voice engine works, the run stops with an error.
 
@@ -87,7 +88,10 @@ python -m vidgen "x" --script examples/ocean-salty.json      # skip the LLM, use
 python -m vidgen "black holes" --llm ollama                  # script from your local Ollama model
 python -m vidgen "black holes" --offline --llm ollama --tts pico   # fully offline (pico2wave or espeak for the voice)
 python -m vidgen "black holes" --intro brand/logo.png --outro brand/subscribe.png --card-seconds 3   # your own opening and closing cards
+python -m vidgen --thumbnails output/<run folder>            # new hooks and thumbnails for a finished video
 ```
+
+With `--script`, no LLM is called for the thumbnails either: they use the script's `hooks` list if it has one (same shape as in any generated `script.json`), otherwise the scene headlines.
 
 `--intro` and `--outro` add a still image before the first scene and after the last one, joined with the same crossfades as the scenes. The image is shown as-is: it is fitted inside the frame without cropping or colour grading, with black bars if its shape doesn't match the format. Use an image that is already sized for the format (for example 1080x1920 for vertical) to avoid the bars. The cards add to the video's length; the music plays under them, and they have no narration or captions.
 
@@ -97,6 +101,7 @@ Each run creates its own output folder:
 output/20261028-234541-why-the-ocean-is-salty/
   why-is-the-ocean-salty.mp4   final video
   thumbnail.jpg                 cover image with the title
+  thumbnails/                   youtube-N, youtube-shorts-N and facebook-reels-N .jpg (N = 1 to 3), plus hooks.txt
   captions.srt                  separate caption track for uploading
   script.json                   the script that was used
   credits.txt                   attribution for every asset
@@ -135,6 +140,8 @@ vidgen/
   cli.py        argument parsing and .env loading
   pipeline.py   orchestration, thumbnail, report
   script.py     LLM providers, prompt, JSON validation, offline template
+  hooks.py      thumbnail hooks: prompt, validation, headline fallback
+  thumbnails.py platform sizes and safe areas, frame picking, drawing
   tts.py        TTS engines and word-timing estimation
   media.py      stock search/download, dedupe, dead-source skipping, generated art
   captions.py   ASS word-highlight captions, headlines, SRT
