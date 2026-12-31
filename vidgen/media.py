@@ -26,6 +26,7 @@ T = TypeVar("T")
 
 ATTEMPTS = 3
 RETRY_DELAY = 0.5
+GENERATED_CREDIT = "Procedurally generated background (vidgen)"
 DEAD_AFTER = 2  # lookups in a row that fail to connect, each after ATTEMPTS tries
 # (connect, read) seconds. A healthy host connects in well under a second, so give up on a stalled one and retry.
 SEARCH_TIMEOUT = (5, 15)
@@ -263,4 +264,4 @@ class MediaFinder:
         img = Image.composite(Image.new("RGB", (w, h), (255, 255, 255)), img, streaks)
         path = self.dir / f"s{idx:02d}_generated.jpg"
         img.save(path, quality=92)
-        return Asset(path, "image", "generated", "Procedurally generated background (vidgen)")
+        return Asset(path, "image", "generated", GENERATED_CREDIT)

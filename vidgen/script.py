@@ -143,8 +143,9 @@ def validate(script: dict) -> dict:
         s.setdefault("search", script.get("title", ""))
         s.setdefault("headline", "")
     out = {"title": script.get("title", "Untitled"), "scenes": scenes}
-    if script.get("hooks"):  # thumbnail hooks, checked in hooks.py
-        out["hooks"] = script["hooks"]
+    for extra in ("hooks", "post"):  # checked where they are used, in hooks.py and posting.py
+        if script.get(extra):
+            out[extra] = script[extra]
     return out
 
 
