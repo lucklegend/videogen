@@ -6,6 +6,30 @@ A prototype automated video generator. You give it a topic, and it writes the sc
 python -m vidgen "why the ocean is salty"
 ```
 
+## How you use it
+
+```mermaid
+flowchart TD
+    setup["Set up once: install ffmpeg and the Python packages"] --> keys["Optional: add API keys to .env, or install Ollama"]
+    keys --> start{"Do you have your own script?"}
+    start -- "No" --> topic["Run vidgen with a topic"]
+    start -- "Yes" --> file["Run vidgen with a topic and --script"]
+    topic --> llm["An LLM writes the script"]
+    llm --> build
+    file --> build["vidgen records the voice, finds footage, adds captions and music, and renders the video"]
+    build --> out["Output folder: video, thumbnails, upload.txt, captions and credits"]
+    out --> check{"Happy with it?"}
+    check -- "New thumbnails" --> thumbs["Run --thumbnails on the folder"]
+    check -- "New upload text" --> text["Run --upload-text on the folder"]
+    check -- "Change the script" --> edit["Edit a copy of script.json"]
+    thumbs --> out
+    text --> out
+    edit -- "makes a whole new video" --> file
+    check -- "Yes" --> post["Upload the video and paste in the text from upload.txt"]
+```
+
+The commands for each step are under [Setup](#setup) and [Usage](#usage).
+
 ## What it does on its own
 
 | Step | What happens | Providers (tried in order) |
