@@ -1,7 +1,8 @@
 """Step 1: topic -> structured script (title + scenes).
 
-Tries LLM providers in order and falls back to an offline template, so the
-pipeline never stops here. Every provider must return the same JSON shape:
+Tries the free LLM providers in order and falls back to an offline template, so
+the pipeline never stops here. A paid provider runs only when it is named.
+Every provider must return the same JSON shape:
 
 {
   "title": "...",
@@ -12,6 +13,7 @@ pipeline never stops here. Every provider must return the same JSON shape:
 """
 import json
 import re
+from dataclasses import dataclass
 from typing import Callable, Optional, TypeVar
 
 import requests
@@ -112,8 +114,17 @@ def _pollinations(prompt: str) -> str:
     return r.json()["choices"][0]["message"]["content"]
 
 
-PROVIDERS = [("anthropic", _anthropic), ("openai", _openai), ("gemini", _gemini),
-             ("ollama", _ollama), ("pollinations", _pollinations)]
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    ask: Callable[[str], str]
+    paid: bool = False  # can bill the user, so it runs only when named
+
+
+# Gemini has a free tier, but the same key bills once billing is switched on, and we can't tell which applies.
+PROVIDERS = [Provider("ollama", _ollama), Provider("pollinations", _pollinations),
+             Provider("anthropic", _anthropic, paid=True), Provider("openai", _openai, paid=True),
+             Provider("gemini", _gemini, paid=True)]
 
 
 def _template(topic: str, n: int) -> dict:
@@ -151,18 +162,21 @@ def validate(script: dict) -> dict:
 
 def ask_llm(prompt: str, parse: Callable[[dict], T], only: Optional[str] = None,
             what: str = "script") -> Optional[tuple[T, str]]:
-    """The first provider whose JSON answer `parse` accepts, with its name. None if every one fails."""
-    for name, fn in PROVIDERS:
-        if only and name != only:
+    """The first provider whose JSON answer `parse` accepts, with its name. None if every one fails.
+
+    Tries the free providers, or just the one named by `only`, which may be a paid one.
+    """
+    for p in PROVIDERS:
+        if p.name != only if only else p.paid:
             continue
         try:
-            result = parse(_extract_json(fn(prompt)))
-            log.info("%s: written by %s", what, name)
-            return result, name
+            result = parse(_extract_json(p.ask(prompt)))
+            log.info("%s: written by %s", what, p.name)
+            return result, p.name
         except LookupError as e:
-            log.debug("%s: skip %s (%s)", what, name, e)
+            log.debug("%s: skip %s (%s)", what, p.name, e)
         except Exception as e:  # network, bad JSON, rate limit... try the next one
-            log.warning("%s: %s failed: %s", what, name, str(e)[:200])
+            log.warning("%s: %s failed: %s", what, p.name, str(e)[:200])
     return None
 
 
@@ -172,5 +186,5 @@ def write_script(topic: str, seconds: int, only: Optional[str] = None) -> tuple[
     answer = ask_llm(prompt, validate, only=only)
     if answer:
         return answer
-    log.warning("script: all LLM providers unavailable, using offline template")
+    log.warning("script: %s, using offline template", f"{only} unavailable" if only else "no free LLM provider worked")
     return validate(_template(topic, n_scenes)), "template"
