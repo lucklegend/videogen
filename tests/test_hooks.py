@@ -20,7 +20,7 @@ def provider(monkeypatch):
         def fake(prompt):
             calls.append(prompt)
             return answer
-        monkeypatch.setattr(script_module, "PROVIDERS", [("fake", fake)])
+        monkeypatch.setattr(script_module, "PROVIDERS", [script_module.Provider("fake", fake)])
         return calls
     return install
 

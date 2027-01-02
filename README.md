@@ -34,7 +34,7 @@ The commands for each step are under [Setup](#setup) and [Usage](#usage).
 
 | Step | What happens | Providers (tried in order) |
 |---|---|---|
-| 1. Script | LLM writes a hook, 4 to 8 scenes and a call to action. Each scene gets narration, a stock-footage search query and a short on-screen headline. The output is strict JSON. | Claude, OpenAI, Gemini, local Ollama, Pollinations (free, no key), then an offline template |
+| 1. Script | LLM writes a hook, 4 to 8 scenes and a call to action. Each scene gets narration, a stock-footage search query and a short on-screen headline. The output is strict JSON. | Local Ollama, Pollinations (both free, no key), then an offline template. Claude, OpenAI or Gemini only when chosen with `--llm` |
 | 2. Voiceover | Each scene's narration becomes speech, along with **per-word timestamps** for the captions | edge-tts (free neural voices, no key; retried with backoff, see `VIDGEN_TTS_ATTEMPTS` and `VIDGEN_TTS_RETRY_DELAY` in `.env.example`), macOS `say`, pico2wave, espeak-ng |
 | 3. Visuals | Searches stock footage per scene. It never reuses a clip, tries shorter queries if nothing matches, retries dropped connections, and skips any source that stays down. | Pexels video, Pixabay video, Pexels photo, Pixabay photo, Openverse (CC, no key), Wikimedia Commons (CC, no key), then generated art |
 | 4. Motion | Video clips are cropped to fit the frame and color-graded. Stills get a Ken Burns zoom/pan that alternates direction between scenes. Scenes are joined with crossfades and slide transitions. | ffmpeg (`zoompan`, `xfade`) |
@@ -67,13 +67,15 @@ cp .env.example .env      # optional: paste in any keys you have
 |---|---|---|
 | `PEXELS_API_KEY` | Real stock **video** and photos (the biggest quality jump) | Free: pexels.com/api |
 | `PIXABAY_API_KEY` | A second stock video and photo library | Free: pixabay.com/api/docs |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | Topic-specific scripts written by an LLM (Gemini has a free tier) | Pay-as-you-go or free tier |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | Scripts, hooks and upload text written by that LLM, when you choose it with `--llm` | Pay-as-you-go (Gemini also has a free tier) |
+
+vidgen never uses a paid LLM on its own. Setting an LLM key is not enough: add `--llm anthropic`, `--llm openai` or `--llm gemini` to the command. Gemini counts as paid because its key is billed once billing is switched on.
 
 No key is needed for the neural voice (edge-tts), the CC photos (Openverse and Wikimedia), or the music.
 
 ### Local LLM with Ollama (free, no key, works offline)
 
-[Ollama](https://ollama.com) runs an LLM on your own machine, so you get topic-specific scripts with no API key, no usage limits and no internet. vidgen tries it automatically whenever an Ollama server is running at `localhost:11434`.
+[Ollama](https://ollama.com) runs an LLM on your own machine, so you get topic-specific scripts with no API key, no usage limits and no internet. vidgen tries it first whenever an Ollama server is running at `localhost:11434`.
 
 1. Install Ollama from [ollama.com/download](https://ollama.com/download). On Windows and macOS it runs in the background after installing (look for the llama icon in the tray or menu bar). On Linux, or if it isn't running, start it with `ollama serve` in a separate terminal.
 2. Download the model vidgen uses by default (about 4.9 GB, needs about 8 GB of RAM):
@@ -90,7 +92,7 @@ No key is needed for the neural voice (edge-tts), the CC photos (Openverse and W
    ```
 
 3. Check the server is up. `curl http://localhost:11434` should print `Ollama is running`, and `ollama list` should show the model.
-4. Run vidgen as usual. To make sure Ollama writes the script even when other LLM keys are set, force it:
+4. Run vidgen as usual. To use only Ollama, with no fallback to Pollinations (which is online), name it:
 
    ```bash
    python -m vidgen "why the ocean is salty" --llm ollama
@@ -98,7 +100,7 @@ No key is needed for the neural voice (edge-tts), the CC photos (Openverse and W
 
 Notes:
 
-- Hosted LLMs come first in the provider order. If `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` is set, that provider is used and Ollama only runs when it fails. Leave them empty or pass `--llm ollama` to always use the local model.
+- If Ollama isn't running or fails, vidgen tries Pollinations, then the offline template. It does not switch to Claude, OpenAI or Gemini, even if their keys are set.
 - The first request after Ollama starts is slow (the model has to load into memory). Later runs take a few seconds per script on a GPU, longer on CPU only.
 - Use `OLLAMA_HOST` in `.env` if the server runs on another machine or port, for example `OLLAMA_HOST=http://192.168.1.20:11434`.
 - If a run logs `script: ollama failed`, the server isn't running or the model hasn't been pulled. Check with steps 1 and 3.
@@ -111,6 +113,7 @@ python -m vidgen "the history of coffee" -d 90 -f landscape
 python -m vidgen "black holes" --music ~/Music/royalty-free/   # pick a track from a folder
 python -m vidgen "x" --script examples/ocean-salty.json      # skip the LLM, use your own script
 python -m vidgen "black holes" --llm ollama                  # script from your local Ollama model
+python -m vidgen "black holes" --llm gemini                  # a paid LLM, used only when you name it
 python -m vidgen "black holes" --offline --llm ollama --tts pico   # fully offline (pico2wave or espeak for the voice)
 python -m vidgen "black holes" --intro brand/logo.png --outro brand/subscribe.png --card-seconds 3   # your own opening and closing cards
 python -m vidgen --thumbnails output/<run folder>            # new hooks and thumbnails for a finished video

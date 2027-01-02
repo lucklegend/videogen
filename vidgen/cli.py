@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from .pipeline import FORMATS, generate, redo_thumbnails, redo_upload_text
+from .script import PROVIDERS
 from .util import has
 
 
@@ -27,7 +28,9 @@ def main() -> None:
     p.add_argument("-f", "--format", choices=FORMATS, default="vertical", help="vertical (Shorts/Reels/TikTok), landscape, square")
     p.add_argument("-o", "--out", default="output", help="output folder (default ./output)")
     p.add_argument("--script", help="use a script JSON instead of calling an LLM")
-    p.add_argument("--llm", choices=["anthropic", "openai", "gemini", "ollama", "pollinations"], help="force one LLM provider")
+    p.add_argument("--llm", choices=[llm.name for llm in PROVIDERS],
+                   help="use only this LLM provider (default: the free ones; paid: "
+                        + ", ".join(llm.name for llm in PROVIDERS if llm.paid) + ")")
     p.add_argument("--tts", choices=["edge", "say", "pico", "espeak"], help="force one TTS engine")
     p.add_argument("--music", help="music file, or a folder of tracks to pick from (default: composes one)")
     p.add_argument("--offline", action="store_true", help="skip all stock media lookups, use generated art")
